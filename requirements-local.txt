@@ -1,0 +1,4 @@
+# Local run: core packages + an embedded Postgres with pgvector (no Docker needed).
+# Not used on Vercel, where vectors come from Pinecone and keyword search runs in memory.
+-r requirements.txt
+pgserver>=0.1.4

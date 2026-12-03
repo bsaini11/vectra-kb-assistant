@@ -1,0 +1,18 @@
+# Secrets: real keys live only in .env locally and in Vercel's Environment Variables
+.env
+.env.*
+!.env.example
+
+# Local environment, database, logs, build output
+.venv/
+.pgdata/
+logs/
+__pycache__/
+*.pyc
+dist/
+.vercel/
+
+# Personal notes and tool settings (not part of the project)
+EXPLAIN.md
+MASTER_PROMPT.md
+.claude/

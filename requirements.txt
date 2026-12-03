@@ -1,0 +1,8 @@
+# Core packages (also what Vercel installs)
+openai>=1.40
+psycopg[binary]>=3.1
+pgvector>=0.3
+python-frontmatter>=1.1
+python-dotenv>=1.0
+numpy>=1.26
+pinecone>=5
