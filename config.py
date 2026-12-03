@@ -18,15 +18,17 @@ CHAT_MODEL = os.getenv("CHAT_MODEL", "gpt-4.1")
 DB_URL = os.getenv("DB_URL", "").strip()
 PGDATA = ROOT / ".pgdata"
 
-# Which store serves vector search: "pgvector" (default) or "pinecone".
-# Postgres always keeps the text, keyword index and KB version; with "pinecone",
-# vector search goes to Pinecone and falls back to pgvector if Pinecone is unreachable.
-VECTOR_BACKEND = os.getenv("VECTOR_BACKEND", "pgvector").strip().lower()
+# Which store serves vector search: "pinecone" (default: the shared central index) or
+# "pgvector" (local Postgres; run ingest.py first).
+VECTOR_BACKEND = os.getenv("VECTOR_BACKEND", "pinecone").strip().lower()
 # Serverless hosting (Vercel sets VERCEL=1): no Postgres there, so vectors come from
 # Pinecone and keyword search / KB text run in memory (kb_memory.py). Logs go to stdout.
 SERVERLESS = bool(os.getenv("VERCEL")) or os.getenv("SERVERLESS", "") == "1"
 if SERVERLESS:
     VECTOR_BACKEND = "pinecone"
+# Pinecone mode needs no database at all: KB text + keyword search are built in memory
+# from ./kb (kb_memory.py). Postgres is only used in pgvector mode.
+KB_IN_MEMORY = VECTOR_BACKEND == "pinecone"
 PINECONE_API_KEY = os.getenv("PINECONE_API_KEY", "").strip()
 PINECONE_INDEX = os.getenv("PINECONE_INDEX", "vectra-kb")
 PINECONE_NAMESPACE = os.getenv("PINECONE_NAMESPACE", "kb")

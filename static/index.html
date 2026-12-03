@@ -392,7 +392,7 @@ async function loadKB() {
       .map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("");
   } catch (e) {
     $("dot").classList.add("down"); $("statusText").textContent = "Offline";
-    $("kbSummary").textContent = "Couldn't load the knowledge base. Run python ingest.py, then reload.";
+    $("kbSummary").textContent = "Couldn't load the knowledge base. Check the server and your keys in .env, then reload.";
   }
 }
 loadKB();

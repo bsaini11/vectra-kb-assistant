@@ -1,11 +1,10 @@
-"""In-memory KB for serverless hosting (Vercel), where no Postgres runs.
+"""In-memory KB for Pinecone mode (the default, locally and on Vercel): no database.
 
-Locally, Postgres keeps the chunk text, the full-text keyword index and the KB version.
-On Vercel there is no database, so this module rebuilds the same things in memory from
-the ./kb files at cold start, using exactly the same ingestion policy and chunking
+This module builds the chunk text, keyword index and KB version in memory from the
+./kb files at start-up, using exactly the same ingestion policy and chunking
 (ingest.load_chunks): only status=current, KB-002/KB-099 skipped, tables never split.
 
-- Vector search still runs in Pinecone (the vectors were loaded by ingest.py).
+- Vector search runs in the shared Pinecone index (loaded by `ingest.py --pinecone`).
 - Keyword search is BM25 over the chunks, the in-memory equivalent of Postgres
   full-text search. It exists for exact tokens embeddings blur: ZT-401, 0x80070005.
 At 13 chunks this takes about a millisecond. A large KB would use a hosted Postgres

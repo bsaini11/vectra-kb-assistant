@@ -1,4 +1,8 @@
-"""Ingest the KB into Postgres/pgvector (and Pinecone when VECTOR_BACKEND=pinecone).
+"""Apply the ingestion policy, chunk the KB, embed it and load a vector store.
+
+  python ingest.py              pgvector mode: load local Postgres + pgvector
+                                Pinecone mode: show the chunking only (shared index untouched)
+  python ingest.py --pinecone   index owner: reload the shared Pinecone index
 
 Policy
 - Only status == "current" articles are ingested. Deprecated (KB-002, superseded by
@@ -11,10 +15,9 @@ Chunking
 - Splitting only at headings means a markdown table can never be cut in half
   (KB-003 SLA table, KB-007 error-code table each stay in one chunk).
 - Each chunk is prefixed with "<title> - <section>" so it embeds with context.
-
-Run:  python ingest.py
 """
 import re
+import sys
 from dataclasses import dataclass
 
 import frontmatter
@@ -102,10 +105,8 @@ def embed(texts: list[str]) -> list[np.ndarray]:
     return [np.array(d.embedding, dtype=np.float32) for d in resp.data]
 
 
-def main() -> None:
-    chunks, skipped = load_chunks()
-    vectors = embed([c.content for c in chunks])  # one batched API call
-
+def load_postgres(chunks: list[Chunk], vectors: list[np.ndarray]) -> None:
+    """pgvector mode: (re)create kb_chunks with embeddings + a full-text index, and kb_meta."""
     with connect() as conn, conn.transaction():
         # Truncate-and-reload keeps ingestion idempotent (and drops retired docs).
         conn.execute("DROP TABLE IF EXISTS kb_chunks")
@@ -135,12 +136,27 @@ def main() -> None:
         conn.execute("""INSERT INTO kb_meta (version)
                         SELECT md5(string_agg(id || content, '' ORDER BY id)) FROM kb_chunks""")
 
-    print(f"\nIngested {len(chunks)} chunks into kb_chunks (Postgres + pgvector)")
-    if config.VECTOR_BACKEND == "pinecone":
-        import pinecone_store
-        pinecone_store.replace_all(chunks, vectors)
-        print(f"Upserted {len(chunks)} vectors into Pinecone index "
-              f"{config.PINECONE_INDEX!r} (namespace {config.PINECONE_NAMESPACE!r})")
+
+
+def main() -> None:
+    chunks, skipped = load_chunks()
+    upload = "--pinecone" in sys.argv[1:]
+
+    if config.VECTOR_BACKEND == "pinecone" and not upload:
+        # The shared index is never touched by accident: reloading it needs --pinecone.
+        print(f"\nPinecone mode: the app reads the shared index {config.PINECONE_INDEX!r} "
+              "directly, so there is nothing to load.")
+        print("After a KB change, the index owner reloads it with:  python ingest.py --pinecone")
+    else:
+        vectors = embed([c.content for c in chunks])  # one batched API call
+        if upload:
+            import pinecone_store
+            pinecone_store.replace_all(chunks, vectors)
+            print(f"\nUpserted {len(chunks)} vectors into Pinecone index "
+                  f"{config.PINECONE_INDEX!r} (namespace {config.PINECONE_NAMESPACE!r})")
+        else:
+            load_postgres(chunks, vectors)
+            print(f"\nIngested {len(chunks)} chunks into kb_chunks (Postgres + pgvector)")
     print()
     print(f"{'chunk_id':<8} {'section':<24} {'table':<6} chars")
     for c in chunks:

@@ -1,20 +1,37 @@
 @echo off
-rem One-click start for Windows: first run sets everything up (~2-3 min), later runs start in seconds.
+rem One-click start for Windows. First run installs packages (~1-2 min); later runs start in seconds.
 cd /d "%~dp0"
+
+if not exist ".env" (
+    copy ".env.example" ".env" >nul
+    echo Created .env - please add your OPENAI_API_KEY and PINECONE_API_KEY to it, then run this again.
+    start "" notepad ".env"
+    pause
+    exit /b 1
+)
 
 set "PY=python"
 where py >nul 2>nul && set "PY=py -3"
 
+set "PGMODE="
+findstr /I /B "VECTOR_BACKEND=pgvector" ".env" >nul 2>nul && set "PGMODE=1"
+
 if not exist ".venv\Scripts\python.exe" (
-    echo [1/3] Creating Python environment...
+    echo [1/2] Creating Python environment...
     %PY% -m venv .venv || goto :nopython
-    echo [2/3] Installing packages - first run only, please wait...
-    ".venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements-local.txt || goto :fail
+)
+if not exist ".venv\installed.txt" (
+    echo [2/2] Installing packages - first run only, please wait...
+    ".venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt || goto :fail
+    echo ok> ".venv\installed.txt"
 )
 
-if not exist ".pgdata" (
-    echo [3/3] Loading the knowledge base...
-    ".venv\Scripts\python.exe" ingest.py || goto :fail
+if defined PGMODE (
+    ".venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements-pgvector.txt || goto :fail
+    if not exist ".pgdata" (
+        echo Loading the knowledge base into local Postgres...
+        ".venv\Scripts\python.exe" ingest.py || goto :fail
+    )
 )
 
 if not defined PORT set "PORT=8000"

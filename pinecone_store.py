@@ -1,8 +1,8 @@
-"""Pinecone vector store (used when VECTOR_BACKEND=pinecone).
+"""Pinecone vector store: the shared central index (default, VECTOR_BACKEND=pinecone).
 
-Pinecone serves the vector half of hybrid search. Postgres stays the system of record:
-it keeps the chunk text, the full-text (keyword) index and the KB version, so keyword
-search, pinned policy docs and the pgvector fallback keep working unchanged.
+Pinecone serves the vector half of hybrid search. Chunk text, BM25 keyword search and
+the KB version are built in memory from ./kb (kb_memory.py), so no database is needed.
+The index is reloaded only by its owner, with `python ingest.py --pinecone`.
 
 The same ingestion policy applies: only status=current chunks are upserted, and
 every query also filters on status=current in Pinecone (defence in depth).
@@ -31,7 +31,7 @@ def get_index(create: bool = False):
         pc = Pinecone(api_key=config.PINECONE_API_KEY)
         if not pc.has_index(config.PINECONE_INDEX):
             if not create:
-                raise RuntimeError(f"Pinecone index {config.PINECONE_INDEX!r} not found; run ingest.py")
+                raise RuntimeError(f"Pinecone index {config.PINECONE_INDEX!r} not found; the owner loads it with: python ingest.py --pinecone")
             pc.create_index(
                 name=config.PINECONE_INDEX, dimension=config.EMBED_DIM, metric="cosine",
                 spec=ServerlessSpec(cloud=config.PINECONE_CLOUD, region=config.PINECONE_REGION),

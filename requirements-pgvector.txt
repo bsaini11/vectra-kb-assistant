@@ -1,0 +1,4 @@
+# Only for VECTOR_BACKEND=pgvector: an embedded Postgres with pgvector (no Docker needed).
+# Not needed for the default Pinecone mode or on Vercel.
+-r requirements.txt
+pgserver>=0.1.4

@@ -139,7 +139,7 @@ def _query(sql: str, params: tuple = ()) -> list[tuple]:
 
 
 def kb_version() -> str:
-    if config.SERVERLESS:
+    if config.KB_IN_MEMORY:
         return kb_memory.version()
     rows = _query("SELECT version FROM kb_meta LIMIT 1")
     return rows[0][0] if rows else "none"
@@ -148,7 +148,7 @@ def kb_version() -> str:
 @lru_cache(maxsize=8)
 def kb_topics(version: str) -> list[str]:
     """Titles of indexed articles, used in the 'what can you do?' reply."""
-    if config.SERVERLESS:
+    if config.KB_IN_MEMORY:
         return kb_memory.topics()
     return [r[0] for r in _query(
         "SELECT DISTINCT title FROM kb_chunks WHERE status = 'current' ORDER BY title")]
@@ -179,13 +179,14 @@ def retrieve(query: str) -> tuple[list[dict], float, dict]:
     words = [w.strip("-") for w in re.findall(r"[\w-]+", query.lower())]
     ts_query = " or ".join(w for w in words if w)[:500]  # OR of words; stop-words dropped by Postgres
 
-    if config.SERVERLESS:
-        # No Postgres on Vercel: Pinecone scores every chunk (13 here), BM25 runs in memory.
+    if config.KB_IN_MEMORY:
+        # Pinecone mode (default, and on Vercel): no Postgres needed. Pinecone scores every
+        # chunk (13 here) and BM25 keyword search runs in memory over the same chunks.
         all_rows = pinecone_store.search(vec, max(kb_memory.size(), config.CANDIDATES))
         vec_rows, backend = all_rows[:config.CANDIDATES], "pinecone"
         kw_rows = kb_memory.keyword_search(query, config.CANDIDATES, {r[0]: r[6] for r in all_rows})
     else:
-        vec_rows, backend = _vector_search(vec)
+        vec_rows, backend = _pg_vector_search(vec), "pgvector"
         kw_rows = _keyword_search(vec, ts_query)
     t2 = time.perf_counter()
 
@@ -219,26 +220,12 @@ def _pg_vector_search(vec: np.ndarray) -> list[tuple]:
         (vec, vec, config.CANDIDATES))
 
 
-def _vector_search(vec: np.ndarray) -> tuple[list[tuple], str]:
-    """Vector half of hybrid search: Pinecone or pgvector (config.VECTOR_BACKEND).
-
-    If Pinecone is unreachable, fall back to pgvector (same embeddings, same cosine
-    scale) so staff still get answers; the fallback is recorded in the trace and log.
-    """
-    if config.VECTOR_BACKEND == "pinecone":
-        try:
-            return pinecone_store.search(vec, config.CANDIDATES), "pinecone"
-        except Exception:
-            return _pg_vector_search(vec), "pgvector (pinecone fallback)"
-    return _pg_vector_search(vec), "pgvector"
-
-
 def pinned_chunks(exclude: set[str]) -> list[dict]:
     """Policy articles that always go to the LLM (e.g. KB-003 escalation rules)."""
     ids = [d for d in config.PINNED_DOCS if d not in exclude]
     if not ids:
         return []
-    if config.SERVERLESS:
+    if config.KB_IN_MEMORY:
         return [{**dict(zip(_KEYS, r)), "via": ["pinned"]} for r in kb_memory.pinned(ids)]
     rows = _query(
         "SELECT id, doc_id, title, section, effective_date, content, 0.0 FROM kb_chunks "

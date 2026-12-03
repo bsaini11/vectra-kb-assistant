@@ -53,7 +53,7 @@ DOCS = kb_docs()
 
 def kb_library() -> dict:
     """KB articles with live chunk counts from the index, plus pipeline settings."""
-    if config.SERVERLESS:
+    if config.KB_IN_MEMORY:
         counts = kb_memory.doc_chunk_counts()
     else:
         with connect() as conn:
@@ -65,7 +65,7 @@ def kb_library() -> dict:
         "chat_model": config.CHAT_MODEL, "embed_model": config.EMBED_MODEL,
         "vector_backend": config.VECTOR_BACKEND,
         "threshold": config.SIM_THRESHOLD, "top_k": config.TOP_K,
-        "keyword_search": "in-memory BM25" if config.SERVERLESS else "Postgres full-text",
+        "keyword_search": "in-memory BM25" if config.KB_IN_MEMORY else "Postgres full-text",
         "access_required": bool(config.ACCESS_CODE),
     }
 
@@ -198,7 +198,7 @@ def warm_up() -> None:
             import pinecone_store
             pinecone_store.get_index().describe_index_stats()
         except Exception:
-            pass  # retrieval falls back to pgvector if Pinecone stays unreachable
+            pass  # the first question will retry the connection
 
 
 if __name__ == "__main__":
